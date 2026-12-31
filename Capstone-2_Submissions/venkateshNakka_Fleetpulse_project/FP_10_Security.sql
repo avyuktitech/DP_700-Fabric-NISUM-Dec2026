@@ -1,106 +1,51 @@
--- FleetPulse Security Verification
-
--- 1. Database Roles
-
-SELECT name, type_desc
-
-FROM sys.database_principals
-
-WHERE type = 'R';
-
--- 2. Database Permissions
-
-SELECT *
-
-FROM sys.database_permissions;
-
--- 3. Row Level Security Verification
-
-SELECT *
-
-FROM sys.security_policies;
-
--- 4. Dynamic Data Masking Verification
-
-SELECT *
-
-FROM sys.masked_columns
-
-WHERE is_masked = 1;
-
--- 5. Schema Verification
-
-SELECT
-
-    TABLE_SCHEMA,
-
-    TABLE_NAME,
-
-    COLUMN_NAME,
-
-    DATA_TYPE
-
-FROM INFORMATION_SCHEMA.COLUMNS
-
-WHERE TABLE_SCHEMA = 'fleet'
-
-ORDER BY TABLE_NAME, ORDINAL_POSITION;
-
--- 6. Depot-wise Driver Count
-
-SELECT depot, COUNT(*) AS driver_count
-
-FROM fleet.dim_drivers
-
-GROUP BY depot;
-
--- 7. Depot-wise Vehicle Count
-
-SELECT depot, COUNT(*) AS vehicle_count
-
-FROM fleet.dim_vehicles
-
-GROUP BY depot;
-
+-- User-depot mapping
+IF OBJECT_ID('sec.user_depot', 'U') IS NULL
+   CREATE TABLE sec.user_depot (
+       user_name VARCHAR(256),
+       depot VARCHAR(100)
+   );
+IF NOT EXISTS (
+   SELECT 1 FROM sec.user_depot
+   WHERE user_name = USER_NAME()
+)
+   INSERT INTO sec.user_depot
+   VALUES (USER_NAME(), 'ALL');
 GO
-
--- 8. View-based Security Demonstration
-
-CREATE VIEW fleet.vw_chennai_drivers_secure
-
+-- Security predicate
+CREATE FUNCTION sec.fn_report_depot(@depot VARCHAR(100))
+RETURNS TABLE
+WITH SCHEMABINDING
 AS
-
-SELECT
-
-    driver_id,
-
-    driver_name,
-
-    'XXXXXXXXXX' AS phone,
-
-    depot
-
-FROM fleet.dim_drivers
-
-WHERE depot = 'Chennai';
-
+RETURN
+SELECT 1 AS allowed
+FROM sec.user_depot
+WHERE user_name = USER_NAME()
+AND (depot = @depot OR depot = 'ALL');
 GO
-
--- 9. Security View Validation
-
-SELECT *
-
-FROM fleet.vw_chennai_drivers_secure;
-
-SELECT COUNT(*) AS driver_count
-
-FROM fleet.vw_chennai_drivers_secure;
-
--- Expected driver count: 20
-
--- Expected depot: Chennai
-
--- Phone numbers hidden in the view
-
--- Actual RLS and DDM not implemented
- 
+-- Row-level security
+CREATE SECURITY POLICY sec.depot_policy
+ADD FILTER PREDICATE sec.fn_report_depot(depot)
+ON fleet.dim_vehicles
+WITH (STATE = ON);
+-- Dynamic Data Masking
+ALTER TABLE fleet.dim_drivers
+ALTER COLUMN phone
+ADD MASKED WITH (FUNCTION = 'partial(0,"XXXXXX",4)');
+-- Column-level and object-level permissions
+CREATE ROLE fleet_depot_reader;
+GRANT SELECT ON fleet.v_trips
+(trip_id, driver_name, phone, reg_no,
+vehicle_type, depot, status, distance_km,
+planned_end_ts, actual_end_ts, delay_minutes)
+TO fleet_depot_reader;
+-- Test Row-Level Security
+UPDATE sec.user_depot
+SET depot = 'Chennai'
+WHERE user_name = USER_NAME();
+SELECT depot, COUNT(*) AS trips
+FROM fleet.v_trips
+GROUP BY depot;
+-- Restore your access
+UPDATE sec.user_depot
+SET depot = 'ALL'
+WHERE user_name = USER_NAME();
