@@ -1,0 +1,302 @@
+FP_Warehouse_Merge
+
+MERGE INTO fleet.fact_trips AS T
+
+USING LH_fleet.dbo.silver_trips_clean AS S
+
+ON T.trip_id = S.trip_id
+
+WHEN MATCHED
+
+AND S.modified_at > T.modified_at
+
+THEN UPDATE SET
+
+    T.actual_end_ts = S.actual_end_ts,
+
+    T.distance_km = S.distance_km,
+
+    T.driver_id = S.driver_id,
+
+    T.modified_at = S.modified_at,
+
+    T.op = S.op,
+
+    T.planned_end_ts = S.planned_end_ts,
+
+    T.start_ts = S.start_ts,
+
+    T.status = S.status,
+
+    T.vehicle_id = S.vehicle_id,
+
+    T.toll_amount = S.toll_amount
+
+WHEN NOT MATCHED BY TARGET
+
+THEN INSERT (
+
+    actual_end_ts,
+
+    distance_km,
+
+    driver_id,
+
+    modified_at,
+
+    op,
+
+    planned_end_ts,
+
+    start_ts,
+
+    status,
+
+    trip_id,
+
+    vehicle_id,
+
+    toll_amount
+
+)
+
+VALUES (
+
+    S.actual_end_ts,
+
+    S.distance_km,
+
+    S.driver_id,
+
+    S.modified_at,
+
+    S.op,
+
+    S.planned_end_ts,
+
+    S.start_ts,
+
+    S.status,
+
+    S.trip_id,
+
+    S.vehicle_id,
+
+    S.toll_amount
+
+);
+
+FP_Warehouse_Validation
+
+SELECT 'Drivers' AS table_name,
+(SELECT COUNT(*) FROM LH_fleet.dbo.silver_drivers) AS source_count,
+(SELECT COUNT(*) FROM fleet.dim_drivers) AS target_count
+UNION ALL
+SELECT 'Vehicles',
+(SELECT COUNT(*) FROM LH_fleet.dbo.silver_vehicles),
+(SELECT COUNT(*) FROM fleet.dim_vehicles)
+UNION ALL
+SELECT 'Trips',
+(SELECT COUNT(*) FROM LH_fleet.dbo.silver_trips_clean),
+(SELECT COUNT(*) FROM fleet.fact_trips)
+UNION ALL
+SELECT 'Telemetry',
+(SELECT COUNT(*) FROM LH_fleet.dbo.silver_telemetry),
+(SELECT COUNT(*) FROM fleet.fact_telemetry)
+UNION ALL
+SELECT 'Depot Performance',
+(SELECT COUNT(*) FROM LH_fleet.dbo.gold_depot_performance),
+(SELECT COUNT(*) FROM fleet.gold_depot_performance)
+UNION ALL
+SELECT 'Vehicle Speed',
+(SELECT COUNT(*) FROM LH_fleet.dbo.gold_vehicle_speed),
+(SELECT COUNT(*) FROM fleet.gold_vehicle_speed);
+
+SQL QUERY 1
+
+-- 1. Create schemas
+CREATE SCHEMA fleet;
+GO
+-- 2. Load drivers
+CREATE TABLE fleet.dim_drivers
+AS
+SELECT *
+FROM LH_fleet.dbo.silver_drivers;
+-- 3. Load vehicles
+CREATE TABLE fleet.dim_vehicles
+AS
+SELECT *
+FROM LH_fleet.dbo.silver_vehicles;
+-- 4. Load clean trips
+CREATE TABLE fleet.fact_trips
+AS
+SELECT *
+FROM LH_fleet.dbo.silver_trips_clean;
+-- 5. Load clean telemetry
+CREATE TABLE fleet.fact_telemetry
+AS
+SELECT *
+FROM LH_fleet.dbo.silver_telemetry;
+-- 6. Load depot performance
+CREATE TABLE fleet.depot_performance
+AS
+SELECT *
+FROM LH_fleet.dbo.gold_depot_performance;
+-- 7. Load vehicle performance
+CREATE TABLE fleet.vehicle_speed
+AS
+SELECT *
+FROM LH_fleet.dbo.gold_vehicle_speed;
+
+SQL QUERY 2
+
+SELECT 'Drivers' AS table_name,
+(SELECT COUNT(*) FROM LH_fleet.dbo.silver_drivers) AS source_count,
+(SELECT COUNT(*) FROM fleet.dim_drivers) AS target_count
+UNION ALL
+SELECT 'Vehicles',
+(SELECT COUNT(*) FROM LH_fleet.dbo.silver_vehicles),
+(SELECT COUNT(*) FROM fleet.dim_vehicles)
+UNION ALL
+SELECT 'Trips',
+(SELECT COUNT(*) FROM LH_fleet.dbo.silver_trips_clean),
+(SELECT COUNT(*) FROM fleet.fact_trips)
+UNION ALL
+SELECT 'Telemetry',
+(SELECT COUNT(*) FROM LH_fleet.dbo.silver_telemetry),
+(SELECT COUNT(*) FROM fleet.fact_telemetry)
+UNION ALL
+SELECT 'Depot Performance',
+(SELECT COUNT(*) FROM LH_fleet.dbo.gold_depot_performance),
+(SELECT COUNT(*) FROM fleet.gold_depot_performance)
+UNION ALL
+SELECT 'Vehicle Speed',
+(SELECT COUNT(*) FROM LH_fleet.dbo.gold_vehicle_speed),
+(SELECT COUNT(*) FROM fleet.gold_vehicle_speed);
+
+SQL QUERY 3
+
+MERGE INTO fleet.fact_trips AS T
+
+USING LH_fleet.dbo.silver_trips_clean AS S
+
+ON T.trip_id = S.trip_id
+
+WHEN MATCHED
+
+AND S.modified_at > T.modified_at
+
+THEN UPDATE SET
+
+    T.actual_end_ts = S.actual_end_ts,
+
+    T.distance_km = S.distance_km,
+
+    T.driver_id = S.driver_id,
+
+    T.modified_at = S.modified_at,
+
+    T.op = S.op,
+
+    T.planned_end_ts = S.planned_end_ts,
+
+    T.start_ts = S.start_ts,
+
+    T.status = S.status,
+
+    T.vehicle_id = S.vehicle_id,
+
+    T.toll_amount = S.toll_amount
+
+WHEN NOT MATCHED BY TARGET
+
+THEN INSERT (
+
+    actual_end_ts,
+
+    distance_km,
+
+    driver_id,
+
+    modified_at,
+
+    op,
+
+    planned_end_ts,
+
+    start_ts,
+
+    status,
+
+    trip_id,
+
+    vehicle_id,
+
+    toll_amount
+
+)
+
+VALUES (
+
+    S.actual_end_ts,
+
+    S.distance_km,
+
+    S.driver_id,
+
+    S.modified_at,
+
+    S.op,
+
+    S.planned_end_ts,
+
+    S.start_ts,
+
+    S.status,
+
+    S.trip_id,
+
+    S.vehicle_id,
+
+    S.toll_amount
+
+);
+
+SQL QUERY 4
+
+SELECT trip_id
+FROM LH_fleet.dbo.silver_trips_clean
+EXCEPT
+SELECT trip_id
+FROM fleet.fact_trips;
+SELECT trip_id
+FROM fleet.fact_trips
+EXCEPT
+SELECT trip_id
+FROM LH_fleet.dbo.silver_trips_clean;
+
+SQL QUERY 5
+
+SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'fleet'
+AND COLUMN_NAME IN
+('depot', 'phone', 'toll_amount',
+'driver_id', 'vehicle_id')
+ORDER BY TABLE_NAME;
+SELECT DISTINCT depot
+FROM fleet.dim_drivers;
+SELECT name
+FROM sys.security_policies;
+
+SQL QUERY 6
+
+CREATE SCHEMA sec;
+
+Final warehouse validation
+
+SELECT COUNT(*) AS warehouse_trips
+FROM fleet.fact_trips;
+SELECT COUNT(*) AS clean_silver_trips
+FROM LH_fleet.dbo.silver_trips_clean;
+
