@@ -1,0 +1,11 @@
+claim_id,policy_id,region,product,claim_date,claim_amount,claim_status
+C0001,P002,North,Health,2026-12-01,5750.00,Approved
+C0002,P003,North,Home,2026-12-02,6500.00,Rejected
+C0003,P004,North,Travel,2026-12-03,7250.00,Paid
+C0004,P005,North,Motor,2026-12-04,8000.00,Approved
+C0005,P006,North,Health,2026-12-05,8750.00,Open
+C0006,P007,North,Home,2026-12-06,9500.00,Approved
+C0007,P001,North,Travel,2026-12-07,10250.00,Rejected
+C0008,P002,North,Motor,2026-12-08,11000.00,Paid
+C0009,P003,North,Health,2026-12-09,11750.00,Approved
+C0010,P004,North,Home,2026-12-10,12500.00,Open

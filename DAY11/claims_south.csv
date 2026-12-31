@@ -1,0 +1,11 @@
+claim_id,policy_id,region,product,claim_date,claim_amount,claim_status
+C0011,P005,South,Travel,2026-12-11,13250.00,Approved
+C0012,P006,South,Motor,2026-12-12,14000.00,Rejected
+C0013,P007,South,Health,2026-12-13,14750.00,Paid
+C0014,P001,South,Home,2026-12-14,15500.00,Approved
+C0015,P002,South,Travel,2026-12-15,16250.00,Open
+C0016,P003,South,Motor,2026-12-16,17000.00,Approved
+C0017,P004,South,Health,2026-12-17,17750.00,Rejected
+C0018,P005,South,Home,2026-12-18,18500.00,Paid
+C0019,P006,South,Travel,2026-12-19,19250.00,Approved
+C0020,P007,South,Motor,2026-12-20,20000.00,Open

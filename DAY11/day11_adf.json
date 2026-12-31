@@ -1,0 +1,128 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "factoryName": { "type": "string" },
+    "storageName": { "type": "string" },
+    "location": { "type": "string", "defaultValue": "[resourceGroup().location]" }
+  },
+  "variables": {
+    "storageId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageName'))]",
+    "factoryId": "[resourceId('Microsoft.DataFactory/factories', parameters('factoryName'))]"
+  },
+  "resources": [
+    { "type": "Microsoft.Storage/storageAccounts", "apiVersion": "2023-01-01",
+      "name": "[parameters('storageName')]", "location": "[parameters('location')]",
+      "sku": { "name": "Standard_LRS" }, "kind": "StorageV2",
+      "properties": { "minimumTlsVersion": "TLS1_2", "allowBlobPublicAccess": false, "allowSharedKeyAccess": true } },
+    { "type": "Microsoft.Storage/storageAccounts/blobServices/containers", "apiVersion": "2023-01-01",
+      "name": "[concat(parameters('storageName'), '/default/landing')]", "dependsOn": [ "[variables('storageId')]" ] },
+    { "type": "Microsoft.Storage/storageAccounts/blobServices/containers", "apiVersion": "2023-01-01",
+      "name": "[concat(parameters('storageName'), '/default/curated')]", "dependsOn": [ "[variables('storageId')]" ] },
+
+    { "type": "Microsoft.DataFactory/factories", "apiVersion": "2018-06-01",
+      "name": "[parameters('factoryName')]", "location": "[parameters('location')]",
+      "identity": { "type": "SystemAssigned" },
+      "properties": { "globalParameters": { "gp_environment": { "type": "String", "value": "dev" } } } },
+
+    { "type": "Microsoft.DataFactory/factories/linkedservices", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/LS_Blob')]",
+      "dependsOn": [ "[variables('factoryId')]", "[variables('storageId')]" ],
+      "properties": { "type": "AzureBlobStorage", "typeProperties": { "connectionString":
+        "[concat('DefaultEndpointsProtocol=https;AccountName=', parameters('storageName'), ';AccountKey=', listKeys(variables('storageId'), '2023-01-01').keys[0].value, ';EndpointSuffix=', environment().suffixes.storage)]" } } },
+
+    { "type": "Microsoft.DataFactory/factories/datasets", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/DS_Claims_In')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/linkedservices/LS_Blob')]" ],
+      "properties": { "type": "DelimitedText",
+        "linkedServiceName": { "referenceName": "LS_Blob", "type": "LinkedServiceReference" },
+        "typeProperties": { "columnDelimiter": ",", "quoteChar": "\"", "escapeChar": "\\", "firstRowAsHeader": true,
+          "location": { "type": "AzureBlobStorageLocation", "container": "landing", "folderPath": "claims" } } } },
+    { "type": "Microsoft.DataFactory/factories/datasets", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/DS_Claims_Out')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/linkedservices/LS_Blob')]" ],
+      "properties": { "type": "DelimitedText",
+        "linkedServiceName": { "referenceName": "LS_Blob", "type": "LinkedServiceReference" },
+        "parameters": { "fileName": { "type": "string", "defaultValue": "claims_all.csv" } },
+        "typeProperties": { "columnDelimiter": ",", "quoteChar": "\"", "escapeChar": "\\", "firstRowAsHeader": true,
+          "location": { "type": "AzureBlobStorageLocation", "container": "curated", "folderPath": "output",
+            "fileName": { "value": "@dataset().fileName", "type": "Expression" } } } } },
+
+    { "type": "Microsoft.DataFactory/factories/pipelines", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/PL01_Copy_Claims')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/datasets/DS_Claims_In')]", "[concat(variables('factoryId'), '/datasets/DS_Claims_Out')]" ],
+      "properties": { "activities": [
+        { "name": "Copy claims", "type": "Copy",
+          "policy": { "timeout": "0.00:20:00", "retry": 1, "retryIntervalInSeconds": 30 },
+          "typeProperties": {
+            "source": { "type": "DelimitedTextSource",
+              "storeSettings": { "type": "AzureBlobStorageReadSettings", "recursive": false, "wildcardFolderPath": "claims", "wildcardFileName": "*.csv" },
+              "formatSettings": { "type": "DelimitedTextReadSettings" } },
+            "sink": { "type": "DelimitedTextSink",
+              "storeSettings": { "type": "AzureBlobStorageWriteSettings", "copyBehavior": "MergeFiles" },
+              "formatSettings": { "type": "DelimitedTextWriteSettings", "quoteAllText": true, "fileExtension": ".csv" } } },
+          "inputs": [ { "referenceName": "DS_Claims_In", "type": "DatasetReference" } ],
+          "outputs": [ { "referenceName": "DS_Claims_Out", "type": "DatasetReference", "parameters": { "fileName": "claims_all.csv" } } ] } ] } },
+
+    { "type": "Microsoft.DataFactory/factories/pipelines", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/PL02_Copy_Global_Param')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/datasets/DS_Claims_In')]", "[concat(variables('factoryId'), '/datasets/DS_Claims_Out')]" ],
+      "properties": { "activities": [
+        { "name": "Copy with environment name", "type": "Copy",
+          "policy": { "timeout": "0.00:20:00", "retry": 1, "retryIntervalInSeconds": 30 },
+          "typeProperties": {
+            "source": { "type": "DelimitedTextSource",
+              "storeSettings": { "type": "AzureBlobStorageReadSettings", "recursive": false, "wildcardFolderPath": "claims", "wildcardFileName": "*.csv" },
+              "formatSettings": { "type": "DelimitedTextReadSettings" } },
+            "sink": { "type": "DelimitedTextSink",
+              "storeSettings": { "type": "AzureBlobStorageWriteSettings", "copyBehavior": "MergeFiles" },
+              "formatSettings": { "type": "DelimitedTextWriteSettings", "quoteAllText": true, "fileExtension": ".csv" } } },
+          "inputs": [ { "referenceName": "DS_Claims_In", "type": "DatasetReference" } ],
+          "outputs": [ { "referenceName": "DS_Claims_Out", "type": "DatasetReference", "parameters": { "fileName":
+            { "value": "@concat('claims_', pipeline().globalParameters.gp_environment, '.csv')", "type": "Expression" } } } ] } ] } },
+
+    { "type": "Microsoft.DataFactory/factories/pipelines", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/PL03_Parent')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/pipelines/PL01_Copy_Claims')]" ],
+      "properties": { "variables": { "v_message": { "type": "String" } }, "activities": [
+        { "name": "Run PL01", "type": "ExecutePipeline",
+          "typeProperties": { "pipeline": { "referenceName": "PL01_Copy_Claims", "type": "PipelineReference" }, "waitOnCompletion": true } },
+        { "name": "Set message", "type": "SetVariable",
+          "dependsOn": [ { "activity": "Run PL01", "dependencyConditions": [ "Succeeded" ] } ],
+          "typeProperties": { "variableName": "v_message",
+            "value": { "value": "@concat('Claims loaded by run ', pipeline().RunId)", "type": "Expression" } } } ] } },
+
+    { "type": "Microsoft.DataFactory/factories/pipelines", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/PL04_Check_Folder')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/datasets/DS_Claims_In')]" ],
+      "properties": { "variables": { "v_status": { "type": "String" } }, "activities": [
+        { "name": "Wait for files", "type": "Validation",
+          "typeProperties": { "dataset": { "referenceName": "DS_Claims_In", "type": "DatasetReference" },
+            "timeout": "0.00:05:00", "sleep": 10, "childItems": true } },
+        { "name": "Set status", "type": "SetVariable",
+          "dependsOn": [ { "activity": "Wait for files", "dependencyConditions": [ "Succeeded" ] } ],
+          "typeProperties": { "variableName": "v_status", "value": "Files found" } } ] } },
+
+    { "type": "Microsoft.DataFactory/factories/triggers", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/TR_Daily')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/pipelines/PL03_Parent')]" ],
+      "properties": { "type": "ScheduleTrigger",
+        "pipelines": [ { "pipelineReference": { "referenceName": "PL03_Parent", "type": "PipelineReference" } } ],
+        "typeProperties": { "recurrence": { "frequency": "Day", "interval": 1, "startTime": "2026-12-01T06:30:00",
+          "timeZone": "India Standard Time", "schedule": { "hours": [ 6 ], "minutes": [ 30 ] } } } } },
+    { "type": "Microsoft.DataFactory/factories/triggers", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/TR_New_File')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/pipelines/PL01_Copy_Claims')]" ],
+      "properties": { "type": "BlobEventsTrigger",
+        "pipelines": [ { "pipelineReference": { "referenceName": "PL01_Copy_Claims", "type": "PipelineReference" } } ],
+        "typeProperties": { "blobPathBeginsWith": "/landing/blobs/claims/", "blobPathEndsWith": ".csv", "ignoreEmptyBlobs": true,
+          "scope": "[variables('storageId')]", "events": [ "Microsoft.Storage.BlobCreated" ] } } },
+    { "type": "Microsoft.DataFactory/factories/triggers", "apiVersion": "2018-06-01",
+      "name": "[concat(parameters('factoryName'), '/TR_Hourly_Window')]",
+      "dependsOn": [ "[concat(variables('factoryId'), '/pipelines/PL02_Copy_Global_Param')]" ],
+      "properties": { "type": "TumblingWindowTrigger",
+        "pipeline": { "pipelineReference": { "referenceName": "PL02_Copy_Global_Param", "type": "PipelineReference" } },
+        "typeProperties": { "frequency": "Hour", "interval": 1, "startTime": "2026-12-30T00:00:00Z", "delay": "00:00:00",
+          "maxConcurrency": 1, "retryPolicy": { "count": 1, "intervalInSeconds": 30 } } } }
+  ]
+}
