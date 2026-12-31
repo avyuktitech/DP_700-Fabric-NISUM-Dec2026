@@ -1,7 +1,7 @@
 -- FleetPulse warehouse setup
 -- Open this file in the Fabric warehouse: New SQL query.
 -- Run STEP 1 alone. Then run STEP 2, then STEP 3.
--- Gold tables must already exist in lakehouse LH_FleetPulse_raju.
+-- Gold tables must already exist in lakehouse Sampath_LH_FleetPulse.
 
 -- STEP 1. Schema (run this line alone)
 CREATE SCHEMA dw;
